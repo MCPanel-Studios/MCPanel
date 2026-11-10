@@ -1092,7 +1092,9 @@ fn curl_json_exact(url: &str) -> Option<Value> {
 
 #[tauri::command(async)]
 pub fn check_app_update() -> Value {
-    curl_json("https://api.github.com/repos/DippyCoder/MCPanel/releases/latest").unwrap_or(Value::Null)
+    // The full list (not /releases/latest) so pre-releases are included; the
+    // frontend picks which one counts as an update for this build.
+    curl_json("https://api.github.com/repos/DippyCoder/MCPanel/releases?per_page=50").unwrap_or(Value::Null)
 }
 
 #[tauri::command(async)]
@@ -1111,7 +1113,7 @@ pub async fn update_app(app: AppHandle, product: String) -> Value {
     }
     let mut cmd = mcpanel_async_cmd();
     cmd.args(["api", "updateapp", "-p", &product]);
-    cmd.env("MCPANEL_APP_VERSION", app.package_info().version.to_string());
+    cmd.env("MCPANEL_APP_VERSION", full_version(&app));
     if let Ok(exe) = std::env::current_exe() {
         cmd.env("MCPANEL_APP_EXE", exe);
     }
@@ -1458,7 +1460,21 @@ pub async fn get_log_since(id: String, offset: u64) -> Value {
 
 #[tauri::command]
 pub fn get_app_version(app: AppHandle) -> String {
-    app.package_info().version.to_string()
+    full_version(&app)
+}
+
+/// Beta tag baked in at build time: the release workflow sets MCPANEL_BETA
+/// (e.g. "b1") for pre-releases; debug builds (`tauri:dev`) default to "b0".
+const BETA: Option<&str> = option_env!("MCPANEL_BETA");
+
+/// App version including the beta tag, e.g. "2.4.1-b1" (or "2.4.1" for a full release).
+pub fn full_version<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> String {
+    let base = app.package_info().version.to_string();
+    let beta = BETA.filter(|b| !b.is_empty()).or(if cfg!(debug_assertions) { Some("b0") } else { None });
+    match beta {
+        Some(b) => format!("{}-{}", base, b),
+        None => base,
+    }
 }
 
 // ─── Open external URL / folder ───────────────────────────────────────────────
