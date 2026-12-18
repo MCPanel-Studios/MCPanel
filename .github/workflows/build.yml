@@ -14,6 +14,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Detect pre-release
+        if: github.event_name == 'release' && github.event.release.prerelease
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # v2.4.1-b1 → MCPANEL_BETA=b1, baked into the app as version 2.4.1-b1
+          if [[ ! "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)-(b[0-9]+)$ ]]; then
+            echo "::error::Pre-release tag '$TAG' must look like v2.4.1-b1"
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          conf=$(grep -m1 '"version"' src-tauri/tauri.conf.json | sed -E 's/.*"([0-9.]+)".*/\1/')
+          if [[ "$base" != "$conf" ]]; then
+            echo "::error::Tag '$TAG' does not match tauri.conf.json version $conf"
+            exit 1
+          fi
+          echo "MCPANEL_BETA=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -59,6 +78,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Detect pre-release
+        if: github.event_name == 'release' && github.event.release.prerelease
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # v2.4.1-b1 → MCPANEL_BETA=b1, baked into the app as version 2.4.1-b1
+          if [[ ! "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)-(b[0-9]+)$ ]]; then
+            echo "::error::Pre-release tag '$TAG' must look like v2.4.1-b1"
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          conf=$(grep -m1 '"version"' src-tauri/tauri.conf.json | sed -E 's/.*"([0-9.]+)".*/\1/')
+          if [[ "$base" != "$conf" ]]; then
+            echo "::error::Tag '$TAG' does not match tauri.conf.json version $conf"
+            exit 1
+          fi
+          echo "MCPANEL_BETA=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
+
       - name: Install system dependencies
         run: |
           dnf install -y \
@@ -97,6 +135,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Detect pre-release
+        if: github.event_name == 'release' && github.event.release.prerelease
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # v2.4.1-b1 → MCPANEL_BETA=b1, baked into the app as version 2.4.1-b1
+          if [[ ! "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)-(b[0-9]+)$ ]]; then
+            echo "::error::Pre-release tag '$TAG' must look like v2.4.1-b1"
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          conf=$(grep -m1 '"version"' src-tauri/tauri.conf.json | sed -E 's/.*"([0-9.]+)".*/\1/')
+          if [[ "$base" != "$conf" ]]; then
+            echo "::error::Tag '$TAG' does not match tauri.conf.json version $conf"
+            exit 1
+          fi
+          echo "MCPANEL_BETA=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -127,6 +184,25 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Detect pre-release
+        if: github.event_name == 'release' && github.event.release.prerelease
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # v2.4.1-b1 → MCPANEL_BETA=b1, baked into the app as version 2.4.1-b1
+          if [[ ! "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)-(b[0-9]+)$ ]]; then
+            echo "::error::Pre-release tag '$TAG' must look like v2.4.1-b1"
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          conf=$(grep -m1 '"version"' src-tauri/tauri.conf.json | sed -E 's/.*"([0-9.]+)".*/\1/')
+          if [[ "$base" != "$conf" ]]; then
+            echo "::error::Tag '$TAG' does not match tauri.conf.json version $conf"
+            exit 1
+          fi
+          echo "MCPANEL_BETA=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable

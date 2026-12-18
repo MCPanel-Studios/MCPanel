@@ -8,7 +8,7 @@ mod commands;
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            app_log::init(&app.package_info().version.to_string());
+            app_log::init(&commands::full_version(app.handle()));
             let handle = app.handle().clone();
             app.manage(commands::AppState {
                 log_streamers: Mutex::new(HashMap::new()),

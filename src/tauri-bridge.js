@@ -147,10 +147,12 @@
       const args = [
         '-t',    data.name,
         '-sw',   data.software,
-        '-v',    data.version,
         '-p',    String(data.port),
         '-ram',  data.ram,
       ];
+      // Custom servers have no version to download, just a run file to copy.
+      if (data.version) args.push('-v', data.version);
+      if (data.runFile) args.push('-run', data.runFile);
       if (data.javaPath && data.javaPath !== 'java') {
         args.push('-java', data.javaPath);
       }
@@ -271,6 +273,20 @@
       extensions: ['*'],
     }),
 
+    // Run file of a "custom" (start script / executable) or "custom-java"
+    // (.jar) server. The CLI re-checks the type for this OS.
+    // `exts` (no dots) come from `mcpanel system`'s runFileTypes.
+    browseRunFile: (software, exts) => _invoke('browse_file', {
+      title: software === 'custom-java' ? 'Select Server Jar' : 'Select Run File',
+      extensions: exts && exts.length ? exts : ['*'],
+    }),
+
+    // Through the CLI so a custom-java server's "Java N" version is re-read.
+    setServerJava: (id, javaPath) => cli(['update', 'server', '-id', id, '-java', javaPath || 'java']),
+
+    // "" switches back to auto-detection.
+    setRunFile: (id, runFile) => cli(['update', 'server', '-id', id, '-run', runFile || '']),
+
     // Import / scan / duplicate
     // Databases page: `mcpanel api db <args>` (list/tables/rows/update/insert/delete/mysql).
     db: (args) => cliResult(['db', ...args]),
@@ -302,6 +318,7 @@
       if (data.version) args.push('-v', data.version);
       if (data.javaPath) args.push('-java', data.javaPath);
       if (data.javaArgs) args.push('-jargs', data.javaArgs);
+      if (data.runFile) args.push('-run', data.runFile);
       // Use the folder in place instead of copying it into MCPanel's dir.
       if (data.link) args.push('--link');
       const raw = await _invoke('import_server_cmd', { args });
@@ -433,10 +450,11 @@
       try {
         const current = await _invoke('get_app_version');
         const data = await _invoke('check_app_update');
-        if (!data) return { current, latest: null, hasUpdate: false };
-        const latest = data.tag_name ? data.tag_name.replace(/^v/, '') : null;
-        const hasUpdate = !!(current && latest && semverGt(latest, current));
-        return { current, latest, hasUpdate, url: data.html_url || '' };
+        const rel = pickAppRelease(Array.isArray(data) ? data : [], current);
+        if (!rel) return { current, latest: null, hasUpdate: false };
+        const latest = rel.tag_name.replace(/^v/, '');
+        const hasUpdate = !!(current && appVersionCmp(latest, current) > 0);
+        return { current, latest, hasUpdate, url: rel.html_url || '' };
       } catch {
         return { current: null, latest: null, hasUpdate: false };
       }
@@ -567,6 +585,41 @@
   };
 
   // ─── Semver helper (used by checkCliUpdate) ──────────────────────────────────
+  // MCPanel versions are "X.Y.Z" or "X.Y.Z-bN" (beta N of X.Y.Z, which comes
+  // before X.Y.Z itself). Returns [major, minor, patch, beta] with beta =
+  // Infinity for a full release, or null when unparsable.
+  function parseAppVersion(v) {
+    const m = String(v || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-b(\d+))?$/i);
+    if (!m) return null;
+    return [+m[1], +m[2], +m[3], m[4] !== undefined ? +m[4] : Infinity];
+  }
+
+  function appVersionCmp(a, b) {
+    const pa = parseAppVersion(a), pb = parseAppVersion(b);
+    if (!pa || !pb) return 0;
+    for (let i = 0; i < 4; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+    return 0;
+  }
+
+  // Which release counts as an update: any newer full release, and on a beta
+  // build also newer betas of that same version (2.4.1-b1 → 2.4.1-b2).
+  // Full-release users never get offered betas.
+  function pickAppRelease(releases, current) {
+    const cur = parseAppVersion(current);
+    let best = null;
+    for (const r of releases) {
+      if (!r || r.draft || !r.tag_name) continue;
+      const v = parseAppVersion(r.tag_name);
+      if (!v) continue;
+      const isBeta = v[3] !== Infinity;
+      if (isBeta) {
+        if (!cur || cur[3] === Infinity || v[0] !== cur[0] || v[1] !== cur[1] || v[2] !== cur[2]) continue;
+      } else if (r.prerelease) continue;
+      if (!best || appVersionCmp(r.tag_name, best.tag_name) > 0) best = r;
+    }
+    return best;
+  }
+
   function semverGt(a, b) {
     const parse = v => String(v).replace(/[^0-9.]/g, '').split('.').map(n => parseInt(n, 10) || 0);
     const [aM, am, ap] = parse(a);
